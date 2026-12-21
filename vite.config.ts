@@ -28,6 +28,7 @@ export default defineConfig({
       userscript: {
         name: {
           '': 'FlixCue – Dual Subtitles and Playback Controls for Netflix',
+          ja: 'FlixCue – Netflixの二言語字幕と再生設定',
           'zh-CN': 'FlixCue · Netflix 双语字幕与播放控制',
           'zh-TW': 'FlixCue · Netflix 雙語字幕與播放控制',
         },
@@ -37,6 +38,7 @@ export default defineConfig({
         version,
         description: {
           '': description,
+          ja: 'Netflixで2言語の字幕を同時に表示できます。Netflixの字幕と手元の字幕ファイルを組み合わせたり、翻訳サービスを指定したりできます。再生中の解像度の確認、画質の切り替え、再生開始時の音量設定にも対応しています。',
           'zh-CN': '在 Netflix 同时显示两种语言的字幕，支持原生字幕、本地文件和自选翻译服务。查看实时分辨率，切换可用画质，设置开播音量。',
           'zh-TW': '在 Netflix 同時顯示兩種語言的字幕，支援原生字幕、本機檔案和自選翻譯服務。查看即時解析度，切換可用畫質，設定開始播放時的音量。',
         },

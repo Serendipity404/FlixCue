@@ -12,6 +12,7 @@ const fieldValue = (key, header = meta) => header.match(new RegExp(`^// @${key}\
 assert(script.startsWith(meta))
 assert.equal(fieldValue('version'), pkg.version)
 assert.equal(fieldValue('name'), 'FlixCue – Dual Subtitles and Playback Controls for Netflix')
+assert.equal(fieldValue('name:ja'), 'FlixCue – Netflixの二言語字幕と再生設定')
 assert.equal(fieldValue('name:zh-CN'), 'FlixCue · Netflix 双语字幕与播放控制')
 assert.equal(fieldValue('name:zh-TW'), 'FlixCue · Netflix 雙語字幕與播放控制')
 assert.equal(fieldValue('homepageURL'), pkg.homepage)
@@ -27,7 +28,15 @@ const oldScript = await readFile(new URL(`${legacy}.user.js`, dist), 'utf8')
 assert(oldScript.startsWith(oldMeta))
 assert.equal(fieldValue('name', oldMeta), 'Netflix Bilingual Subtitles')
 assert.equal(fieldValue('name:en', oldMeta), fieldValue('name'))
-for (const field of ['namespace', 'name:zh-CN', 'name:zh-TW', 'version']) {
+assert.equal(fieldValue('description'), pkg.description)
+for (const locale of ['ja', 'zh-CN', 'zh-TW']) {
+  const description = fieldValue(`description:${locale}`)
+  assert.ok(description?.includes('Netflix') && description.length <= 500)
+  assert.notEqual(description, fieldValue(`name:${locale}`))
+  assert.equal(fieldValue(`name:${locale}`, oldMeta), fieldValue(`name:${locale}`))
+  assert.equal(fieldValue(`description:${locale}`, oldMeta), description)
+}
+for (const field of ['namespace', 'description', 'version']) {
   assert.equal(fieldValue(field, oldMeta), fieldValue(field))
 }
 assert.equal(fieldValue('updateURL', oldMeta), `${pkg.homepage}/releases/latest/download/${legacy}.meta.js`)

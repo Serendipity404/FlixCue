@@ -1,5 +1,7 @@
 # <img src="./docs/images/flixcue.svg" width="34" alt=""> FlixCue · Netflix 双语字幕与播放控制
 
+**简体中文** · [English](./README.en.md) · [日本語](./README.ja.md)
+
 **[Greasy Fork 安装](https://greasyfork.org/zh-CN/scripts/612262-flixcue-dual-subtitles-and-playback-controls-for-netflix)** · **[GitHub 安装](https://github.com/Serendipity404/FlixCue/releases/latest/download/flixcue.user.js)** · [旧版升级](#从旧版升级) · [版本记录](https://github.com/Serendipity404/FlixCue/releases) · [反馈问题](https://github.com/Serendipity404/FlixCue/issues)
 
 FlixCue 在 Netflix 播放器里同时显示原文和译文，还能查看实际分辨率、切换可用画质、设置开播音量。支持 Chrome 和 Edge，设置界面为简体中文。影片提供两条可用的文本字幕时，**无需翻译服务或 API Key**。
@@ -33,7 +35,7 @@ FlixCue 在 Netflix 播放器里同时显示原文和译文，还能查看实际
 
 ## 音量与画质
 
-播放时按 `Alt+B`，进入**「播放」**。在 Netflix 首页也能通过油猴菜单提前设置。播放设置独立生效，关闭双语字幕后仍然可用。
+播放时按 `Alt+B`，进入「播放」。在 Netflix 首页也能通过油猴菜单提前设置。播放设置独立生效，关闭双语字幕后仍然可用。
 
 [![播放设置示例。当前为 4K、音量 65%，下次开播音量设为 35%](./docs/images/playback.png)](./docs/images/playback.png)
 
@@ -197,6 +199,7 @@ CHROME_PATH=/path/to/msedge npm run test:browser
 
 | 版本与环境 | 已验证内容 |
 | --- | --- |
+| 0.4.1 · FlixCue | Vue 类型检查、81 个单元测试和 Chrome 155 生产脚本集成测试通过。新版与旧版兼容包均增加日文名称和简介，运行代码与 v0.4.0 逐字节一致。 |
 | 0.4.0 · FlixCue | Vue 类型检查、81 个单元测试和 Chrome 155 生产脚本集成测试通过。额外核对简中、繁中和英文脚本名称、两套更新地址、旧版脚本标识和运行代码一致性。 |
 | 0.3.1 · Chrome 159 + Violentmonkey 2.50.0 | 在真实播放页刷新后自动加载日语普通版 128 句和繁中 544 句。选日语 CC 后自动加载 815 句，切回日语普通版命中缓存。Netflix 原生字幕恢复为简中。条目数仅代表本次测试的剧集。 |
 | 0.3.1 · 自动化检查 | Vue 类型检查、81 个单元测试和 Chrome 155 生产脚本集成测试通过。模拟切集时目录延迟、缺少 CC 后恢复、连续切轨、手动更改原生语言、下载失败重试、缓存命中与清理。 |
