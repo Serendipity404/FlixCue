@@ -26,6 +26,17 @@ describe('Netflix track selection', () => {
     })
   })
 
+  it('keeps the preferred languages when an episode has only the other full or CC version', () => {
+    const tracks = [track('en'), track('ja', 'forced'), track('ja', 'cc'), track('fr'), track('zh-Hant')]
+    expect(defaultNetflixPair(tracks, 'netflix:ja:full', 'netflix:fr:cc')).toEqual({
+      original: 'netflix:ja:cc', translation: 'netflix:fr:full',
+    })
+    expect(defaultNetflixPair(tracks, 'netflix:ja:cc', 'netflix:ja:full')).toEqual({
+      original: 'netflix:ja:cc', translation: 'netflix:zh-Hant:full',
+    })
+    expect(defaultNetflixPair([track('ja', 'forced'), track('en')], 'netflix:ja:full', '').original).toBe('netflix:en:full')
+  })
+
   it('leaves the sole Chinese track available when the original is local', () => {
     expect(defaultNetflixPair([track('zh-Hans')], '', '', false)).toEqual({ original: '', translation: 'netflix:zh-Hans:full' })
     expect(defaultNetflixPair([track('zh-Hans')], '', '').translation).toBe('')
@@ -86,8 +97,10 @@ describe('Netflix text bridge', () => {
     bridge.start(window)
     window.JSON.parse(JSON.stringify(manifest([`${base}one`])))
     const controller = new AbortController()
-    const result = bridge.load('1', 'netflix:en:cc', controller.signal)
+    const attempt = vi.fn()
+    const result = bridge.load('1', 'netflix:en:cc', controller.signal, attempt)
     await vi.advanceTimersByTimeAsync(850)
+    expect(attempt.mock.calls).toEqual([[1], [2]])
     expect((await result).raw).toEqual('<tt></tt>')
     controller.abort()
     await expect(bridge.load('1', 'netflix:en:cc', controller.signal)).rejects.toMatchObject({ name: 'AbortError' })

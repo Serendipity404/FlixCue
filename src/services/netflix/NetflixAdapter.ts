@@ -24,9 +24,14 @@ export function defaultNetflixPair(
     selectable.find(t => t.id === id.replace(/:\d+$/, ''))
   const full = selectable.filter(t => !t.isForced && t.id !== DOM_TRACK)
     .sort((a, b) => Number(a.id.includes(':cc')) - Number(b.id.includes(':cc')))
-  const explicitTranslation = preferred(translationId)
+  const sameLanguage = (id: string, exclude?: SubtitleTrackDescriptor) => {
+    const language = /^netflix:([^:]+):(?:full|cc)(?::\d+)?$/.exec(id)?.[1]
+    return full.find(t => t.language === language && t !== exclude)
+  }
+  const explicitOriginal = useNetflixOriginal ? preferred(originalId) : undefined
+  const explicitTranslation = preferred(translationId) ?? sameLanguage(translationId, explicitOriginal)
   const candidates = full.filter(t => t !== explicitTranslation)
-  const original = useNetflixOriginal ? preferred(originalId) ??
+  const original = useNetflixOriginal ? explicitOriginal ?? sameLanguage(originalId, explicitTranslation) ??
     candidates.find(t => t.language === 'en') ?? candidates.find(t => t.language.startsWith('en-')) ??
     candidates.find(t => !t.language.startsWith('zh')) ?? candidates[0] ??
     tracks.find(t => t.id === DOM_TRACK && t !== explicitTranslation) : undefined
@@ -44,8 +49,11 @@ export class NetflixAdapter {
   private captionObserver?: MutationObserver
   private unsubscribe?: () => void
   private caption = ''
+  private temporarySelection?: AbortSignal
+  private catalogTimer?: number
+  private catalogDeadline = 0
   private state: NetflixAdapterState = {
-    status: 'idle', message: '', player: getPlayerSnapshot(), tracks: [], episodeKey: '',
+    status: 'idle', message: '', player: getPlayerSnapshot(), tracks: [], catalogPending: false, episodeKey: '',
   }
 
   constructor(private readonly bridge = new NetflixPageBridge()) {}
@@ -67,6 +75,7 @@ export class NetflixAdapter {
   }
 
   stop(): void {
+    window.clearTimeout(this.catalogTimer)
     this.unsubscribe?.()
     this.detector.stop()
     this.bridge.stop()
@@ -78,12 +87,45 @@ export class NetflixAdapter {
     this.onPlayerSnapshot(getPlayerSnapshot())
   }
 
-  requestTrack(id: string, signal: AbortSignal) {
-    return this.bridge.requestTrack(this.state.episodeKey, id, signal)
+  trackCacheKey(id: string) {
+    return this.bridge.trackCacheKey(this.state.episodeKey, id)
   }
 
-  loadTrack(id: string, signal: AbortSignal) {
-    return this.bridge.load(this.state.episodeKey, id, signal)
+  async requestTrack(id: string, signal: AbortSignal, onStart: () => void) {
+    const episodeKey = this.state.episodeKey
+    try {
+      await this.bridge.requestTrack(episodeKey, id, signal, () => {
+        this.temporarySelection = signal
+        onStart()
+      })
+    } finally {
+      if (this.temporarySelection === signal) {
+        this.temporarySelection = undefined
+        if (episodeKey === this.state.episodeKey) this.captureCaption()
+      }
+    }
+  }
+
+  loadTrack(id: string, signal: AbortSignal, onAttempt: (attempt: number) => void) {
+    return this.bridge.load(this.state.episodeKey, id, signal, onAttempt)
+  }
+
+  // The first manifest and video can both arrive before the full native directory.
+  // Once ready the player need not emit another DOM change or a second manifest.
+  private waitForCatalog(episodeKey: string, video: HTMLVideoElement | null) {
+    window.clearTimeout(this.catalogTimer)
+    if (!episodeKey) return false
+    if (episodeKey !== this.state.episodeKey || video !== this.state.player.video) {
+      this.catalogDeadline = Date.now() + 15_000
+    }
+    const pending = () => Date.now() < this.catalogDeadline && (!video || !this.bridge.isTextPlayerReady(episodeKey, video))
+    if (!pending()) return false
+    const check = () => {
+      if (pending()) this.catalogTimer = window.setTimeout(check, 250)
+      else this.refreshTracks()
+    }
+    this.catalogTimer = window.setTimeout(check, 250)
+    return true
   }
 
   private onPlayerSnapshot(player: PlayerSnapshot): void {
@@ -91,6 +133,7 @@ export class NetflixAdapter {
     const changed = episodeKey !== this.state.episodeKey || player.container !== this.state.player.container ||
       player.video !== this.state.player.video
     if (changed) {
+      if (episodeKey !== this.state.episodeKey) this.temporarySelection = undefined
       this.captionObserver?.disconnect()
       this.captionObserver = undefined
       this.caption = ''
@@ -100,7 +143,7 @@ export class NetflixAdapter {
       tracks.push(fallback)
     }
     this.state = {
-      player, episodeKey, tracks, message: '',
+      player, episodeKey, tracks, catalogPending: this.waitForCatalog(episodeKey, player.video), message: '',
       status: !episodeKey ? 'unsupported' : player.video ? 'ready' : 'waiting',
     }
     this.emit('state', this.state)
@@ -113,6 +156,8 @@ export class NetflixAdapter {
   }
 
   private captureCaption(): void {
+    // A native switch for the other slot is not a new line of the live track.
+    if (this.temporarySelection) return
     const { player, episodeKey, tracks } = this.state
     const root = findNativeCaptionRoot(player.container)
     const lines = root?.querySelectorAll<HTMLElement>('.player-timedtext-text-container')

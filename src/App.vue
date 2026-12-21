@@ -7,10 +7,13 @@ import { debugLog, getSubtitleRecoveryMessage } from '@/services/netflix/compati
 import { NetflixAdapter, defaultNetflixPair, DOM_TRACK, fallback } from '@/services/netflix/NetflixAdapter'
 import { SubtitleSourceManager, type SourceSlot } from '@/services/subtitles/SubtitleSourceManager'
 import { TranslationCache } from '@/services/translation/TranslationCache'
+import { useNetflixSubtitles } from '@/composables/useNetflixSubtitles'
+import { usePlayback } from '@/composables/usePlayback'
 import { usePlayerControls } from '@/composables/usePlayerControls'
 import { useSettings } from '@/composables/useSettings'
 import { useStatusMessages } from '@/composables/useStatus'
 import { useSubtitleSync } from '@/composables/useSubtitleSync'
+import QualityMenu from '@/components/QualityMenu.vue'
 import SettingsPanel from '@/components/SettingsPanel.vue'
 import StatusToast from '@/components/StatusToast.vue'
 import SubtitleOverlay from '@/components/SubtitleOverlay.vue'
@@ -23,6 +26,7 @@ const sources = new SubtitleSourceManager()
 const cache = new TranslationCache()
 const state = shallowRef(adapter.getState())
 const player = computed(() => state.value.player)
+const playback = usePlayback(props.bridge, state, settings, ready)
 const panelOpen = ref(false)
 function openPanel() { panelOpen.value = true }
 function toggleSubtitles() { settings.value.enabled = !settings.value.enabled }
@@ -41,13 +45,10 @@ watch(ready, (loaded, _, cleanup) => {
 watch(panelOpen, open => { if (open && state.value.episodeKey) adapter.refreshTracks() })
 const cacheSize = ref(cache.size)
 const loaded = shallowRef<SubtitleTrack[]>([])
-const pending = ref<string[]>([])
-const failed = ref<string[]>([])
 const translating = ref(false)
 const controlTarget = usePlayerControls(computed(() => state.value.episodeKey ? player.value.container : null))
 let episode = new AbortController()
 let translationJob: AbortController | undefined
-const downloads = new Map<string, AbortController>()
 const slots = ['original', 'translation'] as const
 const catalog = computed(() => {
   const tracks = state.value.tracks
@@ -58,15 +59,33 @@ const descriptors = computed<SubtitleTrackDescriptor[]>(() => [
   ...catalog.value,
   ...loaded.value.filter(t => t.source !== 'netflix'),
 ])
-const pair = computed(() => defaultNetflixPair(catalog.value,
-  settings.value.original.kind === 'netflix' ? settings.value.original.trackId : '',
-  settings.value.translation.kind === 'netflix' ? settings.value.translation.trackId : '',
-  settings.value.original.kind === 'netflix'))
+const pair = computed(() => {
+  const { original, translation } = settings.value
+  const match = defaultNetflixPair(catalog.value, original.kind === 'netflix' ? original.trackId : '',
+    translation.kind === 'netflix' ? translation.trackId : '', original.kind === 'netflix')
+  // An initial partial manifest must not replace a saved language before the player is ready.
+  if (state.value.catalogPending) {
+    for (const slot of slots) {
+      const { kind, trackId } = settings.value[slot]
+      if (kind === 'netflix' && trackId && match[slot] !== trackId) match[slot] = ''
+    }
+  }
+  return match
+})
 
 function selectedId(slot: SourceSlot) {
   const { kind, trackId } = settings.value[slot]
   return kind === 'netflix' ? pair.value[slot] : trackId
 }
+
+const selectedNetflix = computed(() => ({
+  enabled: ready.value && settings.value.enabled && !!state.value.episodeKey,
+  ids: slots.filter(slot => settings.value[slot].kind === 'netflix').map(selectedId).filter(id => id && id !== DOM_TRACK),
+}))
+const { progress, retry, cacheSize: subtitleCacheSize, clearCache: clearSubtitles, stop: stopDownloads } =
+  useNetflixSubtitles(adapter, state, selectedNetflix, sources, loaded, message => {
+    if (!panelOpen.value) push(message, 'warning', 8500)
+  })
 
 function selection(slot: SourceSlot) {
   // Incoming live captions must not rebuild a selected full-length timeline.
@@ -90,17 +109,20 @@ const trackSummary = computed(() => slots.map(slot => {
   if (kind === 'none') return '已关闭'
   const id = selectedId(slot)
   const track = descriptors.value.find(t => t.source === kind && t.id === id)
+  if (kind === 'netflix' && !track && state.value.catalogPending) return '正在获取字幕目录…'
   if (!track) return kind === 'local' ? '请导入文件' : kind === 'translation' ? '请生成翻译' : '无可用轨道'
-  if (failed.value.includes(id)) return `${track.language} 加载失败`
-  if (pending.value.includes(id)) return `${track.language} 加载中…`
+  const phase = progress.get(id)?.phase
+  if (phase === 'failed') return `${track.language} 加载失败`
+  if (phase && phase !== 'cached') return `${track.language} 加载中…`
   if (id === DOM_TRACK) return '跟随画面'
-  if (track.availability === 'waiting' && !sources.getTrack(id)) return `${track.language} 待播放器提供`
-  return `${track.language} · ${loaded.value.find(t => t.id === id)?.cues.length ?? 0} 句`
+  const count = loaded.value.find(t => t.id === id)?.cues.length
+  if (!count) return '准备加载…'
+  return `${track.language} · ${count} 句${phase === 'cached' ? ' · 缓存' : ''}`
 }))
 
-// Suppress duplicate native lines only while we can render a replacement.
+// Hide duplicate native captions, including temporary language switches during loading.
 watchEffect((onCleanup) => {
-  if (!visible.value || !(original.value || translation.value)) return
+  if (!visible.value || !(original.value || translation.value || [...progress.values()].some(s => s.phase === 'player'))) return
   const style = document.createElement('style')
   style.textContent = ':is(.watch-video, [data-uia="watch-video"], [data-uia="player"]) :is(.player-timedtext, [data-uia="subtitle-text"], [data-uia="caption-text"]) { opacity: 0 !important }'
   document.head.append(style)
@@ -125,12 +147,9 @@ function handleState(next: NetflixAdapterState) {
     episode.abort()
     episode = new AbortController()
     translationJob?.abort()
-    for (const job of downloads.values()) job.abort()
-    downloads.clear()
+    stopDownloads()
     sources.clear()
     loaded.value = []
-    pending.value = []
-    failed.value = []
     panelOpen.value = false
     clear()
   } else if (state.value.player.video !== next.player.video && sources.getTrack(DOM_TRACK)) {
@@ -141,52 +160,9 @@ function handleState(next: NetflixAdapterState) {
   debugLog(settings.value.advanced.debug, 'Player state', { status: next.status, tracks: next.tracks.length })
 }
 
-async function loadTrack(id: string, viaPlayer = false) {
-  if (downloads.has(id) || !state.value.episodeKey || !settings.value.enabled) return
-  failed.value = failed.value.filter(key => key !== id)
-  const job = new AbortController()
-  downloads.set(id, job)
-  pending.value = [...downloads.keys()]
-  try {
-    if (viaPlayer) {
-      await adapter.requestTrack(id, job.signal)
-      job.signal.throwIfAborted()
-      adapter.refreshTracks()
-    }
-    const payload = await adapter.loadTrack(id, job.signal)
-    if (!job.signal.aborted) ingest(payload)
-  } catch {
-    if (!job.signal.aborted) {
-      failed.value.push(id)
-      push('这条 Netflix 字幕暂时无法读取。请在设置中重试，或改用其他轨道或本地文件。', 'warning', 8500)
-    }
-  } finally {
-    if (downloads.get(id) === job) {
-      downloads.delete(id)
-      pending.value = [...downloads.keys()]
-    }
-  }
-}
-
-function syncDownloads() {
-  const ids = ready.value && settings.value.enabled && state.value.episodeKey
-    ? slots.filter(s => settings.value[s].kind === 'netflix').map(selectedId).filter(id => id && id !== DOM_TRACK) : []
-  for (const [id, job] of downloads) {
-    if (!ids.includes(id)) { job.abort(); downloads.delete(id) }
-  }
-  pending.value = [...downloads.keys()]
-  failed.value = failed.value.filter(id => ids.includes(id))
-  for (const id of ids) {
-    const track = state.value.tracks.find(t => t.id === id)
-    if (track?.availability === 'ready' && !downloads.has(id) && !failed.value.includes(id) && !sources.getTrack(id)) void loadTrack(id)
-  }
-}
-watch([state, ready, () => settings.value.enabled, ...slots.map(slot => () => `${settings.value[slot].kind}:${selectedId(slot)}`)], syncDownloads)
-function requestTrack(slot: SourceSlot) {
-  const id = selectedId(slot)
-  const track = catalog.value.find(t => t.id === id)
-  if (!track || track.availability === 'image' || id === DOM_TRACK) return
-  void loadTrack(id, track.availability === 'waiting')
+function clearSubtitleCache() {
+  clearSubtitles()
+  push('字幕缓存已清理，正在显示的字幕会保留。', 'success')
 }
 function followNative(slot: SourceSlot) {
   settings.value[slot] = { kind: 'netflix', trackId: DOM_TRACK }
@@ -297,7 +273,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   episode.abort()
   translationJob?.abort()
-  for (const job of downloads.values()) job.abort()
   adapter.stop()
   window.removeEventListener('keydown', handleKeydown, true)
   clear()
@@ -306,6 +281,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="ready" class="nbs-app-root">
+    <QualityMenu v-if="state.episodeKey && settings.playback.qualityPosition !== 'hidden'" :key="state.episodeKey"
+      :target="controlTarget" :preferences="settings.playback" :info="playback" :player="player"
+      :appearance="settings.appearance" :panel-open="panelOpen" />
     <Teleport v-if="controlTarget" :to="controlTarget">
       <button class="nbs-player-button" type="button" aria-label="打开双语字幕设置" aria-haspopup="dialog"
         :aria-expanded="panelOpen" @click.stop="openPanel" @pointerdown.stop @mousedown.stop @dblclick.stop @keydown.stop @keyup.stop>
@@ -317,9 +295,10 @@ onBeforeUnmount(() => {
       </button>
     </Teleport>
     <SubtitleOverlay v-if="state.episodeKey" :cue="activeCue" :settings="settings.layout" :player="player" :visible="visible" />
-    <SettingsPanel v-if="panelOpen" :watch-page="!!state.episodeKey" :settings="settings" :tracks="descriptors" :cache-size="cacheSize"
+    <SettingsPanel v-if="panelOpen" :watch-page="!!state.episodeKey" :settings="settings" :playback="playback" :tracks="descriptors" :cache-size="cacheSize"
       :saving="saving" :storage-error="storageError" :translating="translating" :summary="trackSummary"
-      :failed="failed" :pending="pending" :auto-pair="pair" @request-track="requestTrack" @follow="followNative"
+      :progress="progress" :auto-pair="pair" :subtitle-cache-size="subtitleCacheSize" @clear-subtitles="clearSubtitleCache"
+      @request-track="retry(selectedId($event))" @follow="followNative"
       @close="panelOpen = false" @import-file="importLocalFile"
       @generate-translation="generateTranslation" @clear-cache="clearCache" @reset="reset" />
     <StatusToast :messages="messages" @dismiss="dismiss" />

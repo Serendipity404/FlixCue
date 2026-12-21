@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { SubtitleTrackDescriptor } from '@/models/subtitle'
+import type { SubtitleTrackDescriptor, TrackLoadState } from '@/models/subtitle'
 import type { UserSettings } from '@/models/settings'
 import type { SourceSlot } from '@/services/subtitles/SubtitleSourceManager'
 import { DOM_TRACK } from '@/services/netflix/NetflixAdapter'
+import type { PlaybackInfo } from '@/composables/usePlayback'
+import PlaybackOptions from './PlaybackOptions.vue'
 import PanelIcon from './PanelIcon.vue'
 import AppearanceOptions from './AppearanceOptions.vue'
 import SubtitlePreview from './SubtitlePreview.vue'
@@ -14,14 +16,15 @@ import TrackActions from './TrackActions.vue'
 const props = defineProps<{
   watchPage: boolean
   settings: UserSettings
+  playback: PlaybackInfo
   tracks: SubtitleTrackDescriptor[]
   cacheSize: number
   saving: boolean
   storageError: boolean
   translating: boolean
   summary: string[]
-  failed: string[]
-  pending: string[]
+  subtitleCacheSize: number
+  progress: ReadonlyMap<string, TrackLoadState>
   autoPair: Record<SourceSlot, string>
 }>()
 const emit = defineEmits<{
@@ -29,6 +32,7 @@ const emit = defineEmits<{
   importFile: [slot: SourceSlot, file: File]
   generateTranslation: []
   clearCache: []
+  clearSubtitles: []
   reset: []
   requestTrack: [slot: SourceSlot]
   follow: [slot: SourceSlot]
@@ -38,6 +42,7 @@ const sections = [
   { id: 'style', label: '样式', title: '字幕样式' },
   { id: 'timing', label: '同步', title: '同步与文本' },
   { id: 'translation', label: '翻译', title: '翻译服务' },
+  { id: 'playback', label: '播放', title: '播放设置' },
   { id: 'appearance', label: '外观', title: '界面外观' },
   { id: 'advanced', label: '高级', title: '高级设置' },
 ] as const
@@ -56,12 +61,13 @@ const tracksBySlot = computed(() => {
 })
 function trackValue(slot: SourceSlot) {
   const id = props.settings[slot].trackId
-  if (tracksBySlot.value[slot].some(t => t.id === id)) return id
+  if (tracksBySlot.value[slot].some(t => t.id === id && t.availability !== 'image')) return id
   return id && props.autoPair[slot] === id.replace(/:\d+$/, '') ? props.autoPair[slot] : ''
 }
 function autoLabel(slot: SourceSlot) {
   const track = props.tracks.find(t => t.id === props.autoPair[slot])
-  return track && !props.settings[slot].trackId ? `自动 · ${track.label}` : '自动匹配'
+  if (!track) return '自动匹配'
+  return `${props.settings[slot].trackId ? '本集自动' : '自动'} · ${track.label}`
 }
 function changeKind(slot: SourceSlot) {
   const source = props.settings[slot]
@@ -82,7 +88,7 @@ function handleWheel(event: WheelEvent) {
 }
 function trapTab(event: KeyboardEvent) {
   if (event.key !== 'Tab' || !panel.value) return
-  const elements = Array.from(panel.value.querySelectorAll<HTMLElement>('button:enabled, input:enabled, select:enabled'))
+  const elements = Array.from(panel.value.querySelectorAll<HTMLElement>('button:enabled, input:enabled, select:enabled, a[href]'))
     .filter(el => el.getClientRects().length && el.tabIndex >= 0)
   const start = elements[0]
   const end = elements.at(-1)
@@ -112,7 +118,7 @@ watch(active, async () => {
     <section ref="panel" class="nbs-panel" :data-theme="settings.appearance.theme" :data-mode="settings.appearance.mode"
       role="dialog" aria-label="双语字幕设置" aria-modal="true" tabindex="-1" @click.stop>
       <aside class="nbs-sidebar">
-        <div class="nbs-brand"><span><PanelIcon name="subtitles" /></span>双语字幕</div>
+        <div class="nbs-brand"><span><PanelIcon name="subtitles" /></span>FlixCue</div>
         <nav aria-label="设置分类">
           <button v-for="item in sections" :key="item.id" type="button" :aria-current="active === item.id ? 'page' : undefined"
             @click="active = item.id"><PanelIcon :name="item.id" />{{ item.label }}</button>
@@ -150,10 +156,12 @@ watch(active, async () => {
                       <TrackOptions :tracks="tracksBySlot[slot]" />
                     </select>
                   </label>
-                  <TrackActions v-if="settings[slot].kind === 'netflix'" :track="tracksBySlot[slot].find(t => t.id === autoPair[slot])"
-                    :enabled="settings.enabled" :pending="pending.includes(autoPair[slot])" :failed="failed.includes(autoPair[slot])"
-                    :can-follow="autoPair[slot === 'original' ? 'translation' : 'original'] !== DOM_TRACK"
-                    @request="emit('requestTrack', slot)" @follow="emit('follow', slot)" />
+                  <template v-if="settings[slot].kind === 'netflix'">
+                    <small v-if="settings[slot].trackId && !trackValue(slot) && autoPair[slot]">本集缺少所选版本，已保留原偏好。</small>
+                    <TrackActions v-if="settings.enabled" :track="tracksBySlot[slot].find(t => t.id === autoPair[slot])"
+                      :status="progress.get(autoPair[slot])" :can-follow="autoPair[slot === 'original' ? 'translation' : 'original'] !== DOM_TRACK"
+                      @request="emit('requestTrack', slot)" @follow="emit('follow', slot)" />
+                  </template>
                   <label v-else class="nbs-file"><PanelIcon name="upload" />导入{{ names[slot] }}字幕
                     <input type="file" :aria-label="`导入${names[slot]}字幕`" accept=".srt,.vtt,.ttml,.dfxp,.xml,.json,text/plain,application/xml" @change="onFileChange($event, slot)" />
                   </label>
@@ -202,6 +210,7 @@ watch(active, async () => {
             </section>
             <button v-if="watchPage" type="button" class="nbs-link" @click="active = 'subtitles'">返回字幕来源 <PanelIcon name="arrow" /></button>
           </template>
+          <PlaybackOptions v-else-if="active === 'playback'" :watch-page="watchPage" :info="playback" :preferences="settings.playback" />
           <AppearanceOptions v-else-if="active === 'appearance'" :appearance="settings.appearance" />
           <template v-else-if="active === 'advanced'">
             <section class="nbs-card">
@@ -215,6 +224,8 @@ watch(active, async () => {
               <label class="nbs-switch">显示兼容性提示<input v-model="settings.advanced.showCompatibilityWarnings" type="checkbox" role="switch" /></label>
               <label class="nbs-switch">启用调试模式<input v-model="settings.advanced.debug" type="checkbox" role="switch" /></label>
             </section>
+            <div class="nbs-row"><div>字幕缓存 · {{ subtitleCacheSize }} 条轨道<p>只在当前页面保留，刷新即清空。</p></div>
+              <button class="nbs-panel__secondary-button" type="button" :disabled="!subtitleCacheSize" @click="emit('clearSubtitles')">清理字幕缓存</button></div>
             <div class="nbs-row"><span>翻译缓存 · {{ cacheSize }} 条</span><button class="nbs-panel__secondary-button" type="button" @click="emit('clearCache')">清理翻译缓存</button></div>
             <div class="nbs-row"><small>重置所有设置，包括翻译服务和密钥。</small><button class="nbs-danger" type="button" @click="emit('reset')">恢复默认设置</button></div>
           </template>

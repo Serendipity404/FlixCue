@@ -22,6 +22,6 @@ const modeLabels = { dark: '深色', light: '浅色', system: '跟随系统' }
         <span class="nbs-swatch-name">{{ themeLabels[theme] }}<PanelIcon v-if="appearance.theme === theme" name="check" /></span>
       </button>
     </div>
-    <p>主题只改变设置窗口。原文和译文的颜色可在「样式」中单独调整。</p>
+    <p>主题会应用到设置窗口和画质菜单。原文和译文的颜色可在「样式」中单独调整。</p>
   </section>
 </template>

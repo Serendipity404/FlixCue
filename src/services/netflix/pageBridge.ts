@@ -1,4 +1,5 @@
 import type { NetflixSubtitlePayload } from '@/models/settings'
+import { findPlaybackPlayer } from './playback'
 import { buildCatalog, describeTrack, findTextPlayer, mergeResources, trackKey, type TextResource } from './trackCatalog'
 
 const MAX_BYTES = 5 * 1024 * 1024
@@ -52,6 +53,8 @@ export function readTextManifest(value: unknown): TextManifest | undefined {
   return { episodeKey, resources }
 }
 
+export class NativeSelectionChanged extends Error {}
+
 export class NetflixPageBridge {
   private page?: Window
   private manifests = new Map<string, TextResource[]>()
@@ -91,6 +94,10 @@ export class NetflixPageBridge {
     this.listener = listener
   }
 
+  getPlaybackPlayer(episodeKey: string, video: HTMLVideoElement) {
+    return findPlaybackPlayer(this.page, episodeKey, video)
+  }
+
   private catalog(episodeKey: string) {
     return buildCatalog(this.manifests.get(episodeKey) ?? [], findTextPlayer(this.page, episodeKey)?.tracks)
   }
@@ -99,9 +106,28 @@ export class NetflixPageBridge {
     return this.catalog(episodeKey).map(item => item.descriptor)
   }
 
-  // Only a deliberate user action may change the native track. Keep the two slots serial.
-  requestTrack(episodeKey: string, id: string, signal: AbortSignal) {
-    const job = this.nativeQueue.then(() => this.hydrate(episodeKey, id, signal))
+  isTextPlayerReady(episodeKey: string, video: HTMLVideoElement) {
+    const player = findTextPlayer(this.page, episodeKey)?.player
+    try {
+      return !!player && player.isReady?.() !== false && (!player.getElement || !!player.getElement()?.contains(video)) &&
+        (!player.getTimedTextTrack || !!player.getTimedTextTrack())
+    } catch { return false }
+  }
+
+  trackCacheKey(episodeKey: string, id: string) {
+    const row = this.catalog(episodeKey).find(t => t.descriptor.id === id)
+    if (!row || row.descriptor.availability === 'image') return ''
+    // A language can have more than one edition. Never reuse another cut's cues or a signed URL.
+    return JSON.stringify([episodeKey, id, row.key, row.variant])
+  }
+
+  // Only the selected slots enter this queue. A second switch must wait for native restoration.
+  requestTrack(episodeKey: string, id: string, signal: AbortSignal, onStart?: () => void) {
+    const job = this.nativeQueue.then(() => {
+      signal.throwIfAborted()
+      onStart?.()
+      return this.hydrate(episodeKey, id, signal)
+    })
     this.nativeQueue = job.catch(() => {})
     return job
   }
@@ -114,7 +140,8 @@ export class NetflixPageBridge {
     const target = session?.tracks.find(t => row?.key && trackKey(t) === row.key)
     const player = session?.player
     const previous = player?.getTimedTextTrack?.()
-    if (!player?.setTimedTextTrack || !target || !previous || !trackKey(previous) || row?.descriptor.availability === 'image') {
+    if (!player?.setTimedTextTrack || player.isReady?.() === false || !target || !previous || !trackKey(previous) ||
+      row?.descriptor.availability === 'image') {
       throw new Error('Native track unavailable')
     }
     const samePlayer = () => findTextPlayer(this.page, episodeKey)?.player === player
@@ -132,7 +159,7 @@ export class NetflixPageBridge {
       while (Date.now() < deadline && samePlayer() && !rejected) {
         const selected = current()
         if (selected === desired) switched = true
-        else if (switched || (selected && selected !== original)) throw new Error('Native selection changed')
+        else if (switched || (selected && selected !== original)) throw new NativeSelectionChanged('Native selection changed')
         signal.throwIfAborted()
         if (this.manifests.get(episodeKey)?.some(t => t.key === desired && t.urls.length) ||
           this.catalog(episodeKey).some(t => t.descriptor.id === id && t.key === desired && t.urls.length)) return
@@ -152,7 +179,7 @@ export class NetflixPageBridge {
     }
   }
 
-  async load(episodeKey: string, id: string, signal: AbortSignal): Promise<NetflixSubtitlePayload> {
+  async load(episodeKey: string, id: string, signal: AbortSignal, onAttempt?: (attempt: number) => void): Promise<NetflixSubtitlePayload> {
     const resource = this.catalog(episodeKey).find(item => item.descriptor.id === id)
     if (!resource?.urls.length) throw new Error('Missing subtitle track')
     const urls = [...resource.urls].sort((a, b) =>
@@ -161,6 +188,7 @@ export class NetflixPageBridge {
     // Retry the best mirror once after the first pass, then leave retry to the UI.
     for (const [index, url] of [...urls, urls[0]].entries()) {
       signal.throwIfAborted()
+      onAttempt?.(index + 1)
       if (index === urls.length) {
         await new Promise(resolve => setTimeout(resolve, 800))
         signal.throwIfAborted()
@@ -172,6 +200,7 @@ export class NetflixPageBridge {
         })
         if (!response.ok || Number(response.headers.get('content-length')) > MAX_BYTES) continue
         const raw = await response.text()
+        signal.throwIfAborted()
         if (raw.length > MAX_BYTES || !/^\s*(?:WEBVTT|<\?xml|<(?:\w+:)?tt[\s>])/i.test(raw)) continue
         this.preferredHost = new URL(url).host
         return { episodeKey, track: resource.descriptor, raw }

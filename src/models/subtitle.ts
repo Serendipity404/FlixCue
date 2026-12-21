@@ -60,6 +60,11 @@ export interface TranslationResponse {
   model?: string
 }
 
+export type TrackLoadState =
+  | { phase: 'preparing' | 'queued' | 'player' | 'parsing' | 'cached' }
+  | { phase: 'download', attempt: number }
+  | { phase: 'failed', message: string }
+
 export interface SubtitleTrackDescriptor {
   id: string
   label: string

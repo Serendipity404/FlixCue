@@ -1,4 +1,5 @@
 import type { SubtitleTrackDescriptor } from '@/models/subtitle'
+import { findSession, type PlayerSession } from './playerSession'
 
 export type RawTrack = Record<string, unknown>
 export interface TextResource {
@@ -8,34 +9,20 @@ export interface TextResource {
   urls: string[]
 }
 
-export interface TextPlayer {
-  getMovieId(): string | number
+interface TextPlayer extends PlayerSession {
+  isReady?(): boolean
+  getElement?(): Element | null
   getTimedTextTrackList?(): RawTrack[]
   getTextTrackList?(): RawTrack[]
   getTimedTextTrack?(): RawTrack | null
   setTimedTextTrack?(track: RawTrack): unknown
 }
-interface PlayerPage {
-  netflix?: { appContext: { state: { playerApp: { getAPI(): { videoPlayer: {
-    getAllPlayerSessionIds(): string[]
-    getVideoPlayerBySessionId(id: string): TextPlayer
-  } } } } } }
-}
 
-// Never assume the first session is the feature. Previews and the next episode can coexist.
 export function findTextPlayer(page: Window | undefined, episodeKey: string) {
-  if (!page || !episodeKey) return
-  try {
-    const api = (page as PlayerPage).netflix?.appContext.state.playerApp.getAPI().videoPlayer
-    for (const id of api?.getAllPlayerSessionIds() ?? []) {
-      try {
-        const player = api!.getVideoPlayerBySessionId(id)
-        if (String(player.getMovieId()) !== episodeKey) continue
-        const tracks = player.getTimedTextTrackList?.() ?? player.getTextTrackList?.()
-        if (Array.isArray(tracks) && tracks.length) return { player, tracks: tracks.slice(0, 128) }
-      } catch { /* Session was disposed while switching episodes. */ }
-    }
-  } catch { /* The private API may not exist yet. */ }
+  return findSession(page, episodeKey, (player: TextPlayer) => {
+    const tracks = player.getTimedTextTrackList?.() ?? player.getTextTrackList?.()
+    if (Array.isArray(tracks) && tracks.length) return { player, tracks: tracks.slice(0, 128) }
+  })
 }
 
 export function trackKey(item: RawTrack | null | undefined) {

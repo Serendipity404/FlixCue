@@ -1,29 +1,37 @@
 <script setup lang="ts">
-import type { SubtitleTrackDescriptor } from '@/models/subtitle'
+import { computed } from 'vue'
+import type { SubtitleTrackDescriptor, TrackLoadState } from '@/models/subtitle'
 import { DOM_TRACK } from '@/services/netflix/NetflixAdapter'
 
-defineProps<{
+const props = defineProps<{
   track?: SubtitleTrackDescriptor
-  pending: boolean
-  failed: boolean
+  status?: TrackLoadState
   canFollow: boolean
-  enabled: boolean
 }>()
 const emit = defineEmits<{ request: [], follow: [] }>()
+const step = computed(() => {
+  const status = props.status
+  switch (status?.phase) {
+    case 'preparing': return { label: '等待播放器就绪…' }
+    case 'queued': return { label: '等待加载字幕…' }
+    case 'player': return { label: '正在向 Netflix 请求字幕…', value: 1 }
+    case 'download': return { label: status.attempt > 1 ? `正在重试下载（第 ${status.attempt} 次）…` : '正在下载字幕…', value: 2 }
+    case 'parsing': return { label: '正在解析字幕…', value: 3 }
+  }
+})
 </script>
 <template>
-  <div v-if="track" class="nbs-track-actions">
-    <p v-if="track.id === DOM_TRACK" class="nbs-panel__hint">在 Netflix 菜单选择要跟随的字幕。仅支持一条实时轨，无法整集翻译。</p>
-    <p v-else-if="pending" role="status">正在加载字幕…</p>
-    <template v-else-if="failed || track.availability === 'waiting'">
-      <p v-if="failed" role="alert">{{ track.availability === 'waiting'
-        ? '播放器尚未提供整轨文件。请确认视频能正常播放，再重试。'
-        : '已取得文件地址，但整轨读取失败。请检查网络后重试。' }}</p>
-      <p v-if="track.availability === 'waiting'" class="nbs-panel__hint">加载时会临时切换 Netflix 原生字幕，完成后恢复。</p>
-      <button type="button" class="nbs-panel__secondary-button" :disabled="!enabled" @click="$event.isTrusted && emit('request')">
-        {{ failed ? '重新加载字幕' : '通过 Netflix 加载' }}
-      </button>
-      <button v-if="failed && canFollow" type="button" class="nbs-panel__secondary-button" @click="emit('follow')">跟随 Netflix 当前可见字幕</button>
+  <div v-if="track && (step || status?.phase === 'failed' || track.id === DOM_TRACK)" class="nbs-track-actions">
+    <p v-if="track.id === DOM_TRACK">在 Netflix 菜单选择要跟随的字幕。仅支持一条实时轨，无法整集翻译。</p>
+    <template v-else-if="step">
+      <div role="status">{{ step.label }}</div>
+      <progress max="3" :value="step.value" :aria-label="step.label" :aria-valuetext="step.label" />
+      <small v-if="status?.phase === 'player'">临时切换原生字幕，加载后自动恢复。</small>
+    </template>
+    <template v-else-if="status?.phase === 'failed'">
+      <p class="nbs-error" role="alert">{{ status.message }}</p>
+      <button type="button" class="nbs-panel__secondary-button" @click="$event.isTrusted && emit('request')">重新加载字幕</button>
+      <button v-if="canFollow" type="button" class="nbs-panel__secondary-button" @click="emit('follow')">跟随 Netflix 当前可见字幕</button>
     </template>
   </div>
 </template>

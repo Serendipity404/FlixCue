@@ -1,21 +1,22 @@
 {
-  "name": "netflix-bilingual-subtitles",
+  "name": "flixcue",
   "private": true,
-  "version": "0.2.0",
-  "description": "Dual subtitles for Netflix with native tracks, local files and optional translation.",
+  "version": "0.4.0",
+  "description": "Watch Netflix with two subtitle tracks, load local subtitles or use your own translation service. See the current resolution, choose an available video quality and set the starting volume.",
   "author": "Serendipity404",
-  "homepage": "https://github.com/Serendipity404/Netflix-Bilingual-Subtitles",
+  "homepage": "https://github.com/Serendipity404/FlixCue",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Serendipity404/Netflix-Bilingual-Subtitles.git"
+    "url": "git+https://github.com/Serendipity404/FlixCue.git"
   },
   "bugs": {
-    "url": "https://github.com/Serendipity404/Netflix-Bilingual-Subtitles/issues"
+    "url": "https://github.com/Serendipity404/FlixCue/issues"
   },
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "postbuild": "node scripts/release-assets.mjs",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

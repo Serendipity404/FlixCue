@@ -13,7 +13,7 @@ const groups = computed(() => [
 <template>
   <optgroup v-for="group in groups" :key="group.name" :label="group.name">
     <option v-for="track in group.items" :key="track.id" :value="track.id" :disabled="track.availability === 'image'">
-      {{ track.label }}{{ track.language !== 'und' ? ` · ${track.language}` : '' }}{{ track.availability === 'image' ? ' · 不支持图片字幕' : track.availability === 'waiting' ? ' · 待播放器提供' : '' }}
+      {{ track.label }}{{ track.language !== 'und' ? ` · ${track.language}` : '' }}{{ track.availability === 'image' ? ' · 不支持图片字幕' : '' }}
     </option>
   </optgroup>
 </template>

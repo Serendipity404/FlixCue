@@ -1,5 +1,6 @@
 import {
-  SETTINGS_VERSION, THEMES, COLOR_MODES,
+  SETTINGS_VERSION, THEMES, COLOR_MODES, QUALITY_POSITIONS,
+  type QualityPreference,
   type PersistedSettings,
   type UserSettings,
 } from '@/models/settings'
@@ -19,6 +20,7 @@ export function defaultSettings(): UserSettings {
       trackId: '',
     },
     appearance: { theme: 'red', mode: 'dark' },
+    playback: { useDefaultVolume: false, volumePercent: 50, quality: 'highest', qualityPosition: 'controls' },
     layout: {
       order: 'original-first',
       highlightCurrent: true,
@@ -72,12 +74,18 @@ function numberOr(value: unknown, fallback: number, min: number, max: number): n
   return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback
 }
 
+function isQuality(value: unknown): value is QualityPreference {
+  if (value === 'auto' || value === 'highest') return true
+  return typeof value === 'string' && /^[1-9]\d{1,3}x[1-9]\d{1,3}$/.test(value)
+}
+
 export function migrateSettings(input: unknown): UserSettings {
   const defaults = defaultSettings()
   const stored = isRecord(input) && isRecord(input.settings) ? input.settings : isRecord(input) ? input : {}
   const original = isRecord(stored.original) ? stored.original : {}
   const translation = isRecord(stored.translation) ? stored.translation : {}
   const appearance = isRecord(stored.appearance) ? stored.appearance : {}
+  const playback = isRecord(stored.playback) ? stored.playback : {}
   const layout = isRecord(stored.layout) ? stored.layout : {}
   const timing = isRecord(stored.timing) ? stored.timing : {}
   const translationService = isRecord(stored.translationService) ? stored.translationService : {}
@@ -103,6 +111,14 @@ export function migrateSettings(input: unknown): UserSettings {
     appearance: {
       theme: THEMES.find(theme => theme === appearance.theme) ?? defaults.appearance.theme,
       mode: COLOR_MODES.find(mode => mode === appearance.mode) ?? defaults.appearance.mode,
+    },
+    playback: {
+      useDefaultVolume: playback.useDefaultVolume === true,
+      volumePercent: typeof playback.volumePercent === 'number'
+        ? Math.round(numberOr(playback.volumePercent, defaults.playback.volumePercent, 0, 100))
+        : defaults.playback.volumePercent,
+      quality: isQuality(playback.quality) ? playback.quality : defaults.playback.quality,
+      qualityPosition: QUALITY_POSITIONS.find(pos => pos === playback.qualityPosition) ?? defaults.playback.qualityPosition,
     },
     layout: {
       order: layout.order === 'translation-first' ? 'translation-first' : defaults.layout.order,

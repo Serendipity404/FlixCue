@@ -1,6 +1,8 @@
 <script setup lang="ts">
 const paths = {
   subtitles: 'M5 4h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM6 11h2m4 0h6M6 15h7m3 0h2',
+  playback: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm6 4.5 5.5 3.5-5.5 3.5z',
+  volume: 'M3 9h4l5-4v14l-5-4H3zM16 9a4.5 4.5 0 0 1 0 6m3-9a8.5 8.5 0 0 1 0 12',
   style: 'M4 8V5h16v3m-8-3v15m-4 0h8',
   timing: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2',
   translation: 'M3 5h12M9 3v2m3 0c0 5-4 10-9 12m3-9c1 4 4 6 6 7m0 6 5-12 5 12m-8-4h6',

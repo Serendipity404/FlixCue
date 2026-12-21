@@ -3,7 +3,7 @@
   display: grid;
   place-items: center;
   position: relative;
-  width: 100%;
+  width: var(--nbs-icon-width);
   height: 100%;
   cursor: pointer;
   color: white;
@@ -24,4 +24,29 @@
   visibility: hidden;
 }
 .nbs-player-button:is(:hover,:focus-visible) span { visibility: visible; }
-@media (prefers-reduced-motion: reduce) { .nbs-player-button svg { transition: none; } }
+.nbs-quality-button {
+  all: unset;
+  display: grid;
+  order: -1;
+  place-items: center;
+  height: 100%;
+  min-width: var(--nbs-icon-width);
+  cursor: pointer;
+  color: #fff;
+  border-radius: 5px;
+}
+.nbs-quality-button span {
+  border: 2px solid currentColor;
+  padding: 2px 6px 3px;
+  border-radius: 5px;
+  font: 700 clamp(13px, calc(var(--nbs-icon-width) * .43), 19px)/1.1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: transform .15s ease;
+}
+.nbs-quality-button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.nbs-quality-button:is(:hover,:focus-visible) span { transform: scale(1.08); }
+@media (max-width: 700px) {
+  .nbs-quality-button span { font-size: 12px; border-width: 1px; padding: 3px; }
+}
+@media (prefers-reduced-motion: reduce) { .nbs-player-button svg, .nbs-quality-button span { transition: none; } }

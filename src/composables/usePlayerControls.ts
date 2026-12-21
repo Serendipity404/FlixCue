@@ -21,7 +21,8 @@ export function usePlayerControls(container: Readonly<Ref<HTMLElement | null>>) 
       const width = reference.offsetWidth || 32
       const height = reference.offsetHeight || width
       const gap = Math.min(30, Math.round(width * 0.65))
-      host.style.cssText = `display:flex;position:relative;align-items:flex-start;flex:0 1 auto;width:${width}px;height:${height}px;margin-inline-end:${gap}px`
+      // Let the row grow for an optional quality badge without stretching the subtitle icon.
+      host.style.cssText = `display:flex;position:relative;align-items:center;flex:0 0 auto;width:max-content;height:${height}px;--nbs-icon-width:${width}px;gap:${Math.min(18, gap)}px;margin-inline-end:${gap}px`
     }
     const sizeObserver = new ResizeObserver(resize)
     function sync() {

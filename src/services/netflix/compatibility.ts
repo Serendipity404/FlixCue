@@ -8,6 +8,6 @@ export function getSubtitleRecoveryMessage(error: unknown): string {
 
 export function debugLog(enabled: boolean, message: string, details?: Record<string, unknown>): void {
   if (!enabled) return
-  if (details) console.debug(`[NBS] ${message}`, details)
-  else console.debug(`[NBS] ${message}`)
+  if (details) console.debug(`[FlixCue] ${message}`, details)
+  else console.debug(`[FlixCue] ${message}`)
 }

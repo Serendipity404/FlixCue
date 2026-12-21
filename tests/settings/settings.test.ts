@@ -14,6 +14,28 @@ describe('settings migration', () => {
     expect(migrated.shortcuts.togglePanel).toBe('Alt+KeyT')
   })
 
+  it('adds independent playback defaults to v1 and resets without retaining a previous choice', () => {
+    const legacy = migrateSettings({ version: 1, settings: { enabled: false, appearance: { theme: 'purple' } } })
+    expect(legacy.enabled).toBe(false)
+    expect(legacy.appearance.theme).toBe('purple')
+    expect(legacy.playback).toEqual({ useDefaultVolume: false, volumePercent: 50, quality: 'highest', qualityPosition: 'controls' })
+    const modified = defaultSettings()
+    modified.playback = { useDefaultVolume: true, volumePercent: 0, quality: '608x342', qualityPosition: 'corner' }
+    expect(migrateSettings({ version: 1, settings: modified }).playback).toEqual(modified.playback)
+    expect(defaultSettings().playback).toEqual(legacy.playback)
+  })
+
+  it('validates playback fields separately and keeps numeric boundaries', () => {
+    const read = (volumePercent: unknown, quality: unknown, qualityPosition: unknown) =>
+      migrateSettings({ playback: { useDefaultVolume: 'false', volumePercent, quality, qualityPosition } }).playback
+    expect(read(-20, 'auto', 'hidden')).toEqual({ useDefaultVolume: false, volumePercent: 0, quality: 'auto', qualityPosition: 'hidden' })
+    expect(read(101, '3840x2160', 'invalid')).toMatchObject({ volumePercent: 100, quality: '3840x2160', qualityPosition: 'controls' })
+    expect(read(12.6, '1280x720', 'corner').volumePercent).toBe(13)
+    for (const bad of [null, NaN, Infinity, ['auto'], '0x0', '-1x1080', '1920x1080px', '12345x1080']) {
+      expect(read(bad, bad, bad)).toEqual(defaultSettings().playback)
+    }
+  })
+
   it('drops unused file names from legacy settings', () => {
     const migrated = migrateSettings({ localOriginalFileName: 'original.srt', localTranslationFileName: 'translation.vtt' })
     expect(migrated).not.toHaveProperty('localOriginalFileName')

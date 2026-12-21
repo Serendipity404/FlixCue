@@ -27,6 +27,17 @@ export interface LayoutSettings {
   lineHeight: number
 }
 
+export const QUALITY_POSITIONS = ['controls', 'corner', 'hidden'] as const
+export type ResolutionKey = `${number}x${number}`
+export type QualityPreference = 'highest' | 'auto' | ResolutionKey
+
+export interface PlaybackSettings {
+  useDefaultVolume: boolean
+  volumePercent: number
+  quality: QualityPreference
+  qualityPosition: typeof QUALITY_POSITIONS[number]
+}
+
 export interface TimingSettings {
   originalOffsetMs: number
   translationOffsetMs: number
@@ -61,6 +72,7 @@ export interface UserSettings {
   translation: SubtitleSourceSelection
   layout: LayoutSettings
   appearance: AppearanceSettings
+  playback: PlaybackSettings
   timing: TimingSettings
   translationService: TranslationSettings
   shortcuts: ShortcutSettings
@@ -91,6 +103,7 @@ export interface NetflixAdapterState {
   message: string
   player: PlayerSnapshot
   tracks: SubtitleTrackDescriptor[]
+  catalogPending: boolean
   episodeKey: string
 }
 
