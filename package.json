@@ -1,0 +1,38 @@
+{
+  "name": "netflix-bilingual-subtitles",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Dual subtitles for Netflix with native tracks, local files and optional translation.",
+  "author": "Serendipity404",
+  "homepage": "https://github.com/Serendipity404/Netflix-Bilingual-Subtitles",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Serendipity404/Netflix-Bilingual-Subtitles.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Serendipity404/Netflix-Bilingual-Subtitles/issues"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:browser": "npm run build && node tests/browser/userscript.mjs"
+  },
+  "dependencies": {
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "jsdom": "^26.0.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vite-plugin-monkey": "^5.0.5",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.4"
+  }
+}

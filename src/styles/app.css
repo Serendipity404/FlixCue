@@ -1,0 +1,8 @@
+.nbs-app-root {
+  position: relative;
+  z-index: 2147482999;
+  pointer-events: none;
+  color-scheme: dark;
+}
+
+.nbs-app-root > .nbs-panel { pointer-events: auto; }

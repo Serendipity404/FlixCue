@@ -1,0 +1,27 @@
+.nbs-player-button {
+  all: unset;
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  color: white;
+  border-radius: 5px;
+}
+.nbs-player-button svg { display: block; width: 100%; height: 100%; transition: transform .15s ease; }
+.nbs-player-button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.nbs-player-button:is(:hover,:focus-visible) svg { transform: scale(1.12); }
+.nbs-player-button span {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  padding: 7px 10px;
+  border-radius: 5px;
+  font: 600 14px/1.4 system-ui,sans-serif;
+  white-space: nowrap;
+  background: rgb(18 18 18 / 95%);
+  pointer-events: none;
+  visibility: hidden;
+}
+.nbs-player-button:is(:hover,:focus-visible) span { visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .nbs-player-button svg { transition: none; } }

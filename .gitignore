@@ -1,0 +1,27 @@
+# Dependencies, builds and test output
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.log
+
+# Machine-specific settings and credentials
+.env
+.env.*
+!.env.example
+.npmrc
+*.local
+*.pem
+*.key
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local planning notes and agent files
+/PLAN.md
+/plans/
+/.pi/
+/.mcp.json
