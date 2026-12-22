@@ -6,6 +6,7 @@ import monkey from 'vite-plugin-monkey'
 import { version as vueVersion } from 'vue'
 import { author, description, homepage, name, version } from './package.json'
 
+const scriptName = 'FlixCue'
 const download = `${homepage}/releases/latest/download/${name}`
 const icon = readFileSync(new URL('./docs/images/flixcue.svg', import.meta.url), 'base64')
 const vueLicense = readFileSync(new URL('LICENSE', import.meta.resolve('vue/package.json')), 'utf8').trim()
@@ -26,11 +27,12 @@ export default defineConfig({
     monkey({
       entry: 'src/main.ts',
       userscript: {
+        // The legacy package keeps its original @name and uses these localized display names.
         name: {
-          '': 'FlixCue – Dual Subtitles and Playback Controls for Netflix',
-          ja: 'FlixCue – Netflixの二言語字幕と再生設定',
-          'zh-CN': 'FlixCue · Netflix 双语字幕与播放控制',
-          'zh-TW': 'FlixCue · Netflix 雙語字幕與播放控制',
+          '': scriptName,
+          ja: scriptName,
+          'zh-CN': scriptName,
+          'zh-TW': scriptName,
         },
         namespace: 'nbs.netflix.local',
         icon: `data:image/svg+xml;base64,${icon}`,

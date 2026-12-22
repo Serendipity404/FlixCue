@@ -204,10 +204,11 @@ The browser tests use `playwright-core` and local Chrome by default. Set `CHROME
 
 ### Verification history
 
-These checks ran on December 21–22, 2026. Available languages and resolutions vary by title, region and player version. Screenshots use sample data and a simulated player.
+These checks ran on December 21–23, 2026. Available languages and resolutions vary by title, region and player version. Screenshots use sample data and a simulated player.
 
 | Version and environment | Results |
 | --- | --- |
+| 0.4.2 · FlixCue | All four languages now use FlixCue as the display name. Type checks, 81 unit tests and Chrome 155 integration checks passed. Only the names and version changed in both packages since v0.4.1. |
 | 0.4.1 · FlixCue | Type checks, 81 unit tests and Chrome 155 integration checks passed. Both packages include Japanese titles and descriptions. The executable code matches v0.4.0 byte for byte. |
 | 0.4.0 · FlixCue | Type checks, 81 unit tests and Chrome 155 integration checks passed. Verified English and both Chinese names, update URLs, legacy identity and identical runtime code. |
 | 0.3.1 · Chrome 159 + Violentmonkey 2.50.0 | A live episode loaded 128 regular Japanese and 544 Traditional Chinese cues after refresh. Japanese CC loaded 815 cues. Returning to regular Japanese reused the cache and Netflix’s Simplified Chinese selection was restored. |

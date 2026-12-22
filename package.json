@@ -1,7 +1,7 @@
 {
   "name": "flixcue",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Watch Netflix with two subtitle tracks, load local subtitles or use your own translation service. See the current resolution, choose an available video quality and set the starting volume.",
   "author": "Serendipity404",
   "homepage": "https://github.com/Serendipity404/FlixCue",
